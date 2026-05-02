@@ -15,6 +15,8 @@ import * as Joi from 'joi';
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         uri: configService.get<string>('MONGO_URI'),
+        retryAttempts: 5,
+        retryDelay: 3000,
       }),
     }),
     ConfigModule.forRoot({
