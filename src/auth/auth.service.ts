@@ -45,16 +45,15 @@ export class AuthService {
   }
 
   async login(loginData: LoginDto) {
-    // const { email, password, userName } = loginData;
-    const { email, password } = loginData;
+    const { email, password, userName } = loginData;
+
+    if (!email && !userName) {
+      throw new BadRequestException('Email or username is required');
+    }
 
     const emailExists = await this.UserModal.findOne({
-      email: email,
+      $or: [...(email ? [{ email }] : []), ...(userName ? [{ userName }] : [])],
     });
-
-    // const userNameExists = await this.UserModal.findOne({
-    //   userName: userName,
-    // });
 
     if (!emailExists) {
       throw new UnauthorizedException('Invalid login credentials');
@@ -66,7 +65,36 @@ export class AuthService {
       throw new UnauthorizedException('Invalid login credentials');
     }
 
-    return await this.generateTokens(emailExists._id.toString());
+    const tokens = await this.generateTokens(emailExists._id.toString());
+    return {
+      ...tokens,
+      message: 'Login successful',
+      user: {
+        name: emailExists.name,
+        email: emailExists.email,
+        userName: emailExists.userName,
+        _id: emailExists._id,
+      },
+    };
+  }
+
+  async refreshToken(oldRefreshToken: string) {
+    const storedToken = await this.RefreshTokenModal.findOneAndDelete({
+      token: oldRefreshToken,
+    });
+
+    if (!storedToken) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    if (storedToken.expiresAt < new Date()) {
+      await this.RefreshTokenModal.deleteOne({ token: oldRefreshToken });
+      throw new UnauthorizedException('Refresh token expired');
+    }
+
+    await this.removeRefreshToken(oldRefreshToken);
+
+    return await this.generateTokens(storedToken.userId.toString());
   }
 
   async generateTokens(userId: string) {
@@ -79,11 +107,15 @@ export class AuthService {
   }
 
   async storeRefreshToken(token: string, userId: string) {
-    await this.RefreshTokenModal.create({
-      token,
-      userId,
-      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
-    });
+    const expiryDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
+
+    await this.RefreshTokenModal.updateOne(
+      {
+        userId,
+      },
+      { $set: { token, expiryDate } },
+      { upsert: true },
+    );
   }
 
   async removeRefreshToken(token: string) {
