@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   Post,
   Put,
@@ -20,21 +21,25 @@ export class BooksController {
   }
 
   @Get(':id')
+  @Header('Cache-Control', 'no-store')
   findOne(@Param('id') id: string) {
     return this.bookService.findOne(id);
   }
 
   @Post('')
+  @Header('Cache-Control', 'no-store')
   createBook(@Body('') createBook: CreateBookDto) {
     return this.bookService.create(createBook);
   }
 
   @Delete(':id')
+  @Header('Cache-Control', 'no-store')
   deleteBook(@Param('id') id: string) {
     return this.bookService.delete(id);
   }
 
   @Put('')
+  @Header('Cache-Control', 'no-store')
   updateBook(@Param('id') id: string, updateBook: CreateBookDto) {
     return this.bookService.update(id, updateBook);
   }
