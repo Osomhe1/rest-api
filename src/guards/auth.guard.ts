@@ -5,16 +5,30 @@ import {
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
+import { IS_PUBLIC_KEY } from './public.guard';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private jwtService: JwtService,
+    private reflector: Reflector,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) {
+      // 💡 See this condition
+
+      return true;
+    }
+
     const request = context.switchToHttp().getRequest();
-    const authHeader = request.headers['authorization'];
-    const token = authHeader.split(' ')[1];
+    const token = this.extractTokenFromHeader(request);
     if (token) {
       try {
         const decodedToken = await this.jwtService.verify(token);
@@ -27,5 +41,17 @@ export class AuthGuard implements CanActivate {
     } else {
       throw new UnauthorizedException('No token provided');
     }
+  }
+
+  private extractTokenFromHeader(request: {
+    headers: { authorization?: string };
+  }): string | undefined {
+    const authorization = request.headers.authorization;
+    if (typeof authorization !== 'string') {
+      return undefined;
+    }
+
+    const [type, token] = authorization.split(' ');
+    return type === 'Bearer' ? token : undefined;
   }
 }
